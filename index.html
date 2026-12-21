@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>CircleCheck — Social Accountability Ledger</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23047857'/%3E%3Ccircle cx='32' cy='32' r='20' stroke='%23A7F3D0' stroke-width='4' stroke-opacity='0.45' fill='none'/%3E%3Cpath d='M23.5 32.5L29.5 38.5L42 25' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='47' cy='18' r='4.5' fill='%23F59E0B'/%3E%3C/svg%3E" />
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            emerald: {
+              brand: '#047857',
+              dark: '#065F46',
+              light: '#ECFDF5',
+              mid: '#059669'
+            },
+            amber: {
+              accent: '#D97706',
+              dark: '#B45309',
+              light: '#FFFBEB',
+              ink: '#92400E'
+            }
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #E2E8F0;
+      color: #0F172A;
+      font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    /* Mandatory tabular numbers for currency & counts */
+    .tnum {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Mobile-first 480px centered shell */
+    #app-shell {
+      width: 100%;
+      max-width: 480px;
+      min-height: 100vh;
+      background-color: #F8FAFC;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.18);
+      overflow-x: hidden;
+    }
+    @media (max-width: 480px) {
+      body { background-color: #F8FAFC; }
+      #app-shell { box-shadow: none; }
+    }
+    /* Hide scrollbar for horizontal chips */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Bottom Sheet Slide Animation */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(2px);
+      z-index: 60;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    .sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .sheet-panel {
+      width: 100%;
+      max-width: 480px;
+      max-height: 92vh;
+      background: #FFFFFF;
+      border-top-left-radius: 24px;
+      border-top-right-radius: 24px;
+      box-shadow: 0 -10px 35px rgba(15, 23, 42, 0.16);
+      transform: translateY(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sheet-backdrop.open .sheet-panel {
+      transform: translateY(0);
+    }
+    .drag-handle {
+      width: 36px;
+      height: 4px;
+      background: #CBD5E1;
+      border-radius: 999px;
+      margin: 10px auto 6px;
+      flex-shrink: 0;
+    }
+
+    /* Progress ring transition */
+    .ring-progress {
+      transition: stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Swipe card physics */
+    .swipe-card {
+      touch-action: pan-y;
+      user-select: none;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+      cursor: grab;
+    }
+    .swipe-card.dragging {
+      transition: none;
+      cursor: grabbing;
+    }
+
+    /* Touch targets */
+    .tap-target {
+      min-height: 48px;
+    }
+
+    /* Semantic Status Pills */
+    .pill-paid { background: #ECFDF5; color: #065F46; }
+    .pill-pending { background: #FFFBEB; color: #92400E; }
+    .pill-partial { background: #EFF6FF; color: #1E40AF; }
+    .pill-due { background: #FFF7ED; color: #9A3412; }
+    .pill-grace { background: #FEF2F2; color: #991B1B; }
+
+    /* Passport gradient */
+    .passport-card {
+      background: linear-gradient(135deg, #064E3B 0%, #047857 58%, #065F46 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .passport-card::after {
+      content: '';
+      position: absolute;
+      top: -40%;
+      right: -25%;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 70%);
+      pointer-events: none;
+    }
+
+    /* Toast */
+    #toast-container {
+      position: fixed;
+      bottom: calc(82px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 32px);
+      max-width: 448px;
+      z-index: 80;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toast-item {
+      pointer-events: auto;
+      animation: toastIn 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spin { animation: spin 0.8s linear infinite; }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Top Header Bar -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2">
+      <!-- Left: Group Switcher Pill + Country Flag -->
+      <button id="group-switcher-btn" onclick="openSheet('group-sheet')" class="tap-target flex items-center gap-2 bg-slate-50 hover:bg-slate-100 active:scale-[0.99] border border-slate-200 rounded-full pl-2 pr-3 py-1.5 transition max-w-[66%]">
+        <span id="header-flag" class="text-lg leading-none">🇿🇲</span>
+        <span id="header-group-name" class="text-sm font-bold text-slate-900 truncate">Lusaka Ladies Chilimba</span>
+        <svg class="w-4 h-4 text-slate-500 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+      </button>
+
+      <!-- Right: Offline Toggle Pill + Notification Bell -->
+      <div class="flex items-center gap-1.5 flex-shrink-0">
+        <button id="offline-toggle-btn" onclick="toggleOfflineMode()" title="Simulate Offline Mode" class="min-h-[40px] px-2.5 rounded-full border text-[11px] font-semibold flex items-center gap-1.5 transition bg-emerald-50 border-emerald-200 text-emerald-800">
+          <span id="offline-dot" class="w-2 h-2 rounded-full bg-emerald-600"></span>
+          <span id="offline-label">Online</span>
+        </button>
+        <button onclick="openSheet('notif-sheet')" aria-label="Notifications" class="relative w-11 h-11 rounded-full flex items-center justify-center hover:bg-slate-100 active:scale-95 transition text-slate-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+          <span id="notif-badge" class="absolute top-2 right-2 w-2.5 h-2.5 bg-amber-600 border-2 border-white rounded-full"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Offline Banner (Visible when Offline Mode toggled on) -->
+    <div id="offline-banner" class="hidden bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between text-xs text-amber-900">
+      <div class="flex items-center gap-2 font-medium">
+        <svg class="w-4 h-4 text-amber-700 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728M5.636 5.636a9 9 0 000 12.728M12 12h.01M8.464 8.464a5 5 0 000 7.072M15.536 8.464a5 5 0 010 7.072"/></svg>
+        <span>Offline Mode • Entries queued to sync automatically</span>
+      </div>
+      <span id="offline-queue-count" class="tnum font-bold bg-amber-200/70 text-amber-900 px-2 py-0.5 rounded-full">0 queued</span>
+    </div>
+
+    <!-- Main Scrollable Content -->
+    <main id="main-content" class="flex-1 overflow-y-auto px-4 pt-4 pb-28">
+      <!-- Dynamic Tab Views rendered here -->
+      <div id="tab-home" class="tab-view space-y-4"></div>
+      <div id="tab-ledger" class="tab-view hidden space-y-4"></div>
+      <div id="tab-circle" class="tab-view hidden space-y-4"></div>
+      <div id="tab-passport" class="tab-view hidden space-y-4"></div>
+    </main>
+
+    <!-- Fixed 4-Tab Bottom Navigation Bar -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-40 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]" style="padding-bottom: var(--safe-bottom);">
+      <div class="grid grid-cols-4 h-16">
+        <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center justify-center gap-1 min-h-[48px] text-emerald-brand font-bold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          <span class="text-[11px] leading-none">Home</span>
+        </button>
+        <button onclick="switchTab('ledger')" data-tab="ledger" class="nav-btn flex flex-col items-center justify-center gap-1 min-h-[48px] text-slate-500 font-medium transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+          <span class="text-[11px] leading-none">Ledger</span>
+        </button>
+        <button onclick="switchTab('circle')" data-tab="circle" class="nav-btn flex flex-col items-center justify-center gap-1 min-h-[48px] text-slate-500 font-medium transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          <span class="text-[11px] leading-none">Circle</span>
+        </button>
+        <button onclick="switchTab('passport')" data-tab="passport" class="nav-btn flex flex-col items-center justify-center gap-1 min-h-[48px] text-slate-500 font-medium transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          <span class="text-[11px] leading-none">Passport</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <!-- ================= BOTTOM SHEETS ================= -->
+
+  <!-- 1. Group & Country Switcher Sheet -->
+  <div id="group-sheet" class="sheet-backdrop" onclick="handleBackdropClick(event, 'group-sheet')">
+    <div class="sheet-panel">
+      <div class="drag-handle"></div>
+      <div class="px-5 pb-3 pt-1 flex items-center justify-between border-b border-slate-100">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Switch Group & Country</h2>
+          <p class="text-xs text-slate-500">Dynamically adapts currency, terminology & payment rails</p>
+        </div>
+        <button onclick="closeSheet('group-sheet')" class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div id="country-list" class="p-4 space-y-2.5 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- 2. + Log Payment Bottom Sheet (AI Receipt Reader) -->
+  <div id="log-payment-sheet" class="sheet-backdrop" onclick="handleBackdropClick(event, 'log-payment-sheet')">
+    <div class="sheet-panel">
+      <div class="drag-handle"></div>
+      <div class="px-5 pb-3 pt-1 flex items-center justify-between border-b border-slate-100">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Log External Payment</h2>
+          <p class="text-xs text-slate-500">Non-custodial record • CircleCheck holds zero funds</p>
+        </div>
+        <button onclick="closeSheet('log-payment-sheet')" class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <!-- Upload Zone -->
+        <div class="border-2 border-dashed border-slate-300 bg-slate-50 rounded-2xl p-4 space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" onclick="simulateImageUpload()" class="tap-target flex flex-col items-center justify-center gap-1.5 bg-white border border-slate-200 rounded-xl p-3 hover:border-emerald-500 active:scale-[0.98] transition shadow-sm">
+              <span class="text-xl">📷</span>
+              <span class="text-xs font-bold text-slate-800 text-center leading-tight">Upload Screenshot / Slip</span>
+              <span class="text-[10px] text-slate-500">Compresses to ~64KB</span>
+            </button>
+            <button type="button" onclick="toggleSmsArea()" class="tap-target flex flex-col items-center justify-center gap-1.5 bg-white border border-slate-200 rounded-xl p-3 hover:border-emerald-500 active:scale-[0.98] transition shadow-sm">
+              <span class="text-xl">📋</span>
+              <span class="text-xs font-bold text-slate-800 text-center leading-tight">Paste Mobile Money / SMS</span>
+              <span class="text-[10px] text-slate-500">Auto-reads receipt text</span>
+            </button>
+          </div>
+
+          <!-- Simulated Image Upload / Compression Status -->
+          <div id="ocr-status-box" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 flex items-center gap-2.5 text-xs text-emerald-900">
+            <span id="ocr-spinner" class="w-4 h-4 rounded-full border-2 border-emerald-600 border-t-transparent spin flex-shrink-0"></span>
+            <span id="ocr-status-text" class="font-medium">Reading receipt with AI OCR…</span>
+          </div>
+
+          <!-- SMS Paste Textarea -->
+          <div id="sms-paste-box" class="hidden space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-semibold text-slate-600">Paste confirmation SMS below:</label>
+              <button type="button" onclick="insertSampleSms()" class="text-[11px] font-bold text-emerald-brand underline">Insert Sample SMS</button>
+            </div>
+            <textarea id="sms-textarea" rows="3" placeholder="e.g. You have sent K 1,000.00 to Lusaka Ladies Chilimba..." class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
+            <button type="button" onclick="parsePastedSms()" class="w-full min-h-[42px] rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">Auto-Fill from SMS</button>
+          </div>
+        </div>
+
+        <!-- Auto-Extracted Editable Fields -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Payment Details (Editable)</h3>
+            <span id="ocr-filled-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">AI Auto-Filled ✓</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Amount (<span id="log-currency-sym">K</span>)</label>
+              <input id="log-amount" type="number" step="0.01" class="tnum w-full tap-target rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Date</label>
+              <input id="log-date" type="date" class="w-full tap-target rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Rail</label>
+              <select id="log-rail" class="w-full tap-target rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Reference ID</label>
+              <input id="log-ref" type="text" placeholder="TXN982341" class="tnum w-full tap-target rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+          </div>
+        </div>
+
+        <button type="button" onclick="submitPaymentReceipt()" class="w-full tap-target rounded-xl bg-emerald-brand hover:bg-emerald-dark active:scale-[0.99] text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+          <span>Submit Receipt for Verification</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Treasurer Swipe-to-Approve Bottom Sheet -->
+  <div id="treasurer-sheet" class="sheet-backdrop" onclick="handleBackdropClick(event, 'treasurer-sheet')">
+    <div class="sheet-panel">
+      <div class="drag-handle"></div>
+      <div class="px-5 pb-3 pt-1 flex items-center justify-between border-b border-slate-100">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Treasurer Approval Queue</h2>
+          <p class="text-xs text-slate-500">Swipe right to approve • Swipe left to flag</p>
+        </div>
+        <button onclick="closeSheet('treasurer-sheet')" class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto">
+        <div id="swipe-stack-container" class="relative min-h-[340px]"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Receipt Preview Modal Sheet -->
+  <div id="receipt-sheet" class="sheet-backdrop" onclick="handleBackdropClick(event, 'receipt-sheet')">
+    <div class="sheet-panel">
+      <div class="drag-handle"></div>
+      <div class="px-5 pb-3 pt-1 flex items-center justify-between border-b border-slate-100">
+        <h2 class="text-base font-bold text-slate-900">Proof of Payment Receipt</h2>
+        <button onclick="closeSheet('receipt-sheet')" class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div id="receipt-preview-body" class="p-5 space-y-4 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- 5. Request Grace Period Sheet -->
+  <div id="grace-sheet" class="sheet-backdrop" onclick="handleBackdropClick(event, 'grace-sheet')">
+    <div class="sheet-panel">
+      <div class="drag-handle"></div>
+      <div class="px-5 pb-3 pt-1 flex items-center justify-between border-b border-slate-100">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Request 48h Grace Period</h2>
+          <p class="text-xs text-slate-500">Sent privately to your Treasurer & Buddy</p>
+        </div>
+        <button onclick="closeSheet('grace-sheet')" class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Extension needed</label>
+          <select id="grace-hours" class="w-full tap-target rounded-xl border border-slate-300 px-3 text-sm font-medium bg-white">
+            <option>24 hours</option>
+            <option selected>48 hours (Standard Grace Window)</option>
+            <option>72 hours (Requires Co-Sign)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Short note (optional)</label>
+          <textarea id="grace-note" rows="3" placeholder="e.g., Waiting for salary clearance tomorrow morning..." class="w-full rounded-xl border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
+        </div>
+        <button onclick="submitGraceRequest()" class="w-full tap-target rounded-xl bg-emerald-brand text-white font-bold text-sm hover:bg-emerald-dark transition">Send Grace Request</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Propose Cycle Swap Sheet -->
+  <div id="swap-sheet" class="sheet-backdrop" onclick="handleBackdropClick(event, 'swap-sheet')">
+    <div class="sheet-panel">
+      <div class="drag-handle"></div>
+      <div class="px-5 pb-3 pt-1 flex items-center justify-center justify-between border-b border-slate-100">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Propose Payout Cycle Swap</h2>
+          <p class="text-xs text-slate-500">Request to trade payout turns with another member</p>
+        </div>
+        <button onclick="closeSheet('swap-sheet')" class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Your current slot</label>
+          <div class="tap-target rounded-xl border border-slate-200 bg-slate-50 px-3 flex items-center text-sm font-bold text-slate-800">Cycle 5 • January 2027</div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Select member to swap with</label>
+          <select id="swap-partner" class="w-full tap-target rounded-xl border border-slate-300 px-3 text-sm font-medium bg-white"></select>
+        </div>
+        <button onclick="submitSwapRequest()" class="w-full tap-target rounded-xl bg-emerald-brand text-white font-bold text-sm hover:bg-emerald-dark transition">Send Swap Poll Request</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Notifications Sheet -->
+  <div id="notif-sheet" class="sheet-backdrop" onclick="handleBackdropClick(event, 'notif-sheet')">
+    <div class="sheet-panel">
+      <div class="drag-handle"></div>
+      <div class="px-5 pb-3 pt-1 flex items-center justify-between border-b border-slate-100">
+        <h2 class="text-base font-bold text-slate-900">Activity & Reminders</h2>
+        <button onclick="closeSheet('notif-sheet')" class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div id="notif-list" class="p-4 space-y-2.5 overflow-y-auto">
+        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-1">
+          <div class="font-bold text-amber-900">Treasurer Action Required</div>
+          <p class="text-amber-800">Pending receipts are waiting for your verification before the cycle closes.</p>
+          <button onclick="closeSheet('notif-sheet'); openSheet('treasurer-sheet')" class="mt-1 font-bold text-amber-dark underline">Open Approval Sheet →</button>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+          <div class="font-bold text-slate-900">Private Buddy Nudge Sent</div>
+          <p class="text-slate-600">Reminder sent privately via WhatsApp to keep everyone on track with zero public shaming.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs space-y-1">
+          <div class="font-bold text-emerald-900">Cycle 4 Payout Coming Up</div>
+          <p class="text-emerald-800">Next payout recipient receives confirmation once all receipts are verified.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. Screen 1: Phone OTP Login Preview Sheet -->
+  <div id="otp-sheet" class="sheet-backdrop" onclick="handleBackdropClick(event, 'otp-sheet')">
+    <div class="sheet-panel">
+      <div class="drag-handle"></div>
+      <div class="px-5 pb-3 pt-1 flex items-center justify-between border-b border-slate-100">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">CircleCheck Sign In</h2>
+          <p class="text-xs text-slate-500">Passwordless WhatsApp / SMS OTP</p>
+        </div>
+        <button onclick="closeSheet('otp-sheet')" class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div id="otp-step-1" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Country</label>
+            <select id="otp-country-select" onchange="updateOtpDialCode()" class="w-full tap-target rounded-xl border border-slate-300 px-3 text-sm font-semibold bg-white">
+              <option value="+260">🇿🇲 Zambia (+260)</option>
+              <option value="+27">🇿🇦 South Africa (+27)</option>
+              <option value="+266">🇱🇸 Lesotho (+266)</option>
+              <option value="+265">🇲🇼 Malawi (+265)</option>
+              <option value="+263">🇿🇼 Zimbabwe (+263)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Mobile Number</label>
+            <div class="flex gap-2">
+              <div id="otp-dial-code" class="tnum tap-target px-3.5 rounded-xl border border-slate-300 bg-slate-50 flex items-center text-sm font-bold text-slate-800">+260</div>
+              <input id="otp-phone-input" type="tel" value="977 412 889" class="tnum flex-1 tap-target rounded-xl border border-slate-300 px-3.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+          </div>
+          <button onclick="goToOtpStep2()" class="w-full tap-target rounded-xl bg-emerald-brand text-white font-bold text-sm hover:bg-emerald-dark transition">Send WhatsApp / SMS Code</button>
+        </div>
+
+        <div id="otp-step-2" class="hidden space-y-4">
+          <p class="text-xs text-slate-600 text-center">Enter the 6-digit code sent to <strong id="otp-sent-phone" class="tnum text-slate-900"></strong></p>
+          <div class="grid grid-cols-6 gap-2" id="otp-boxes">
+            <input maxlength="1" class="otp-digit tnum h-12 text-center text-lg font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            <input maxlength="1" class="otp-digit tnum h-12 text-center text-lg font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            <input maxlength="1" class="otp-digit tnum h-12 text-center text-lg font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            <input maxlength="1" class="otp-digit tnum h-12 text-center text-lg font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            <input maxlength="1" class="otp-digit tnum h-12 text-center text-lg font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            <input maxlength="1" class="otp-digit tnum h-12 text-center text-lg font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
+          <button onclick="verifyOtpDemo()" class="w-full tap-target rounded-xl bg-emerald-brand text-white font-bold text-sm hover:bg-emerald-dark transition">Verify & Enter Group</button>
+          <button onclick="resetOtpStep()" class="w-full text-xs font-semibold text-slate-500 py-1">← Change phone number</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= APPLICATION LOGIC ================= -->
+  <script>
+    // Multi-Country Localization Matrix
+    const COUNTRIES = {
+      ZM: {
+        code: 'ZM', flag: '🇿🇲', name: 'Zambia', term: 'Chilimba', dial: '+260',
+        groupName: 'Lusaka Ladies Chilimba', currencyCode: 'ZMW', sym: 'K',
+        contribution: 1000, totalMembers: 10, cycleTarget: 10000,
+        rails: ['Airtel Money', 'MTN MoMo', 'Zamtel Kwacha', 'Cash'],
+        externalAccount: 'Funds held externally in Group Zanaco Account & Group Airtel MoMo — CircleCheck holds zero funds.',
+        userPhoneMasked: '+260 ••• ••• 412', userPhoneFull: '+260 977 812 412', userName: 'Mutale Banda',
+        recipient: 'Chanda M.', recipientInitials: 'CM',
+        members: [
+          { id: 'm1', name: 'Mutale Banda (You)', initials: 'MB', buddy: 'Thandiwe K.', status: 'paid', amount: 1000 },
+          { id: 'm2', name: 'Chanda Mwila', initials: 'CM', buddy: 'Bwalya P.', status: 'paid', amount: 1000 },
+          { id: 'm3', name: 'Thandiwe Kapata', initials: 'TK', buddy: 'Mutale B.', status: 'due', amount: 0 },
+          { id: 'm4', name: 'Bwalya Phiri', initials: 'BP', buddy: 'Chanda M.', status: 'paid', amount: 1000 },
+          { id: 'm5', name: 'Mwamba Zulu', initials: 'MZ', buddy: 'Kabwe L.', status: 'pending', amount: 1000 },
+          { id: 'm6', name: 'Kabwe Lungu', initials: 'KL', buddy: 'Mwamba Z.', status: 'partial', amount: 500 },
+          { id: 'm7', name: 'Namwinga Sichone', initials: 'NS', buddy: 'Lombe N.', status: 'pending', amount: 1000 },
+          { id: 'm8', name: 'Lombe Nkhoma', initials: 'LN', buddy: 'Namwinga S.', status: 'paid', amount: 1000 },
+          { id: 'm9', name: 'Chileshe Mulenga', initials: 'CH', buddy: 'Tasha M.', status: 'grace', amount: 0 },
+          { id: 'm10', name: 'Tasha Mwanza', initials: 'TM', buddy: 'Chileshe M.', status: 'paid', amount: 1000 }
+        ],
+        buddy: { name: 'Thandiwe K.', status: '24h Overdue', overdue: true },
+        sampleSms: 'Confirmed. You have sent K 1,000.00 to Lusaka Ladies Chilimba on 21/12/2026. Ref: AM982341. Bal: K 2,410.00.'
+      },
+      ZA: {
+        code: 'ZA', flag: '🇿🇦', name: 'South Africa', term: 'Stokvel', dial: '+27',
+        groupName: 'Soweto Family Stokvel', currencyCode: 'ZAR', sym: 'R',
+        contribution: 1500, totalMembers: 10, cycleTarget: 15000,
+        rails: ['PayShap', 'Bank EFT', 'Cash / ATM Slip'],
+        externalAccount: 'Funds held externally in Group FNB Stokvel Account — CircleCheck holds zero funds.',
+        userPhoneMasked: '+27 ••• ••• 204', userPhoneFull: '+27 82 541 0204', userName: 'Nomsa Dlamini',
+        recipient: 'Sipho N.', recipientInitials: 'SN',
+        members: [
+          { id: 'm1', name: 'Nomsa Dlamini (You)', initials: 'ND', buddy: 'Thabo K.', status: 'paid', amount: 1500 },
+          { id: 'm2', name: 'Sipho Ndlovu', initials: 'SN', buddy: 'Lerato M.', status: 'paid', amount: 1500 },
+          { id: 'm3', name: 'Thabo Khumalo', initials: 'TK', buddy: 'Nomsa D.', status: 'due', amount: 0 },
+          { id: 'm4', name: 'Lerato Mokoena', initials: 'LM', buddy: 'Sipho N.', status: 'paid', amount: 1500 },
+          { id: 'm5', name: 'Zanele Sithole', initials: 'ZS', buddy: 'Kagiso R.', status: 'pending', amount: 1500 },
+          { id: 'm6', name: 'Kagiso Radebe', initials: 'KR', buddy: 'Zanele S.', status: 'partial', amount: 750 },
+          { id: 'm7', name: 'Ayanda Gumede', initials: 'AG', buddy: 'Palesa T.', status: 'pending', amount: 1500 },
+          { id: 'm8', name: 'Palesa Tau', initials: 'PT', buddy: 'Ayanda G.', status: 'paid', amount: 1500 },
+          { id: 'm9', name: 'Bongani Zwane', initials: 'BZ', buddy: 'Mpho B.', status: 'grace', amount: 0 },
+          { id: 'm10', name: 'Mpho Baloyi', initials: 'MB', buddy: 'Bongani Z.', status: 'paid', amount: 1500 }
+        ],
+        buddy: { name: 'Thabo K.', status: '24h Overdue', overdue: true },
+        sampleSms: 'FNB: R1,500.00 paid to Soweto Family Stokvel via PayShap. Ref: PS774129. Date: 21 Dec 2026.'
+      },
+      LS: {
+        code: 'LS', flag: '🇱🇸', name: 'Lesotho', term: 'Motshelo', dial: '+266',
+        groupName: 'Maseru Teachers Motshelo', currencyCode: 'LSL', sym: 'M',
+        contribution: 800, totalMembers: 8, cycleTarget: 6400,
+        rails: ['M-Pesa', 'EcoCash Lesotho', 'Bank EFT'],
+        externalAccount: 'Funds held externally in Group Nedbank Lesotho Account — CircleCheck holds zero funds.',
+        userPhoneMasked: '+266 ••• ••• 318', userPhoneFull: '+266 5812 9318', userName: 'Lineo Mokoena',
+        recipient: 'Palesa M.', recipientInitials: 'PM',
+        members: [
+          { id: 'm1', name: 'Lineo Mokoena (You)', initials: 'LM', buddy: 'Tsepo L.', status: 'paid', amount: 800 },
+          { id: 'm2', name: 'Palesa Mohapi', initials: 'PM', buddy: 'Mpho S.', status: 'paid', amount: 800 },
+          { id: 'm3', name: 'Tsepo Letsoela', initials: 'TL', buddy: 'Lineo M.', status: 'due', amount: 0 },
+          { id: 'm4', name: 'Mpho Sello', initials: 'MS', buddy: 'Palesa M.', status: 'paid', amount: 800 },
+          { id: 'm5', name: 'Kabelo Ntsoereng', initials: 'KN', buddy: 'Mamello T.', status: 'pending', amount: 800 },
+          { id: 'm6', name: 'Mamello Thamae', initials: 'MT', buddy: 'Kabelo N.', status: 'partial', amount: 400 },
+          { id: 'm7', name: 'Rethabile Ntsane', initials: 'RN', buddy: 'Liteboho P.', status: 'pending', amount: 800 },
+          { id: 'm8', name: 'Liteboho Phakoe', initials: 'LP', buddy: 'Rethabile N.', status: 'paid', amount: 800 }
+        ],
+        buddy: { name: 'Tsepo L.', status: '24h Overdue', overdue: true },
+        sampleSms: 'M-Pesa: M800.00 sent to Maseru Teachers Motshelo. Ref MP663102. Date: 21/12/2026.'
+      },
+      MW: {
+        code: 'MW', flag: '🇲🇼', name: 'Malawi', term: 'Chilimba', dial: '+265',
+        groupName: 'Lilongwe Market Chilimba', currencyCode: 'MWK', sym: 'MWK',
+        contribution: 45000, totalMembers: 8, cycleTarget: 360000,
+        rails: ['Airtel Money', 'TNM Mpamba', 'Cash'],
+        externalAccount: 'Funds held externally in Group Airtel Money Line & Cash Box — CircleCheck holds zero funds.',
+        userPhoneMasked: '+265 ••• ••• 901', userPhoneFull: '+265 999 412 901', userName: 'Chisomo Banda',
+        recipient: 'Kondwani P.', recipientInitials: 'KP',
+        members: [
+          { id: 'm1', name: 'Chisomo Banda (You)', initials: 'CB', buddy: 'Mphatso G.', status: 'paid', amount: 45000 },
+          { id: 'm2', name: 'Kondwani Phiri', initials: 'KP', buddy: 'Tadala N.', status: 'paid', amount: 45000 },
+          { id: 'm3', name: 'Mphatso Gondwe', initials: 'MG', buddy: 'Chisomo B.', status: 'due', amount: 0 },
+          { id: 'm4', name: 'Tadala Nyirenda', initials: 'TN', buddy: 'Kondwani P.', status: 'paid', amount: 45000 },
+          { id: 'm5', name: 'Yamikani Chirwa', initials: 'YC', buddy: 'Alinafe M.', status: 'pending', amount: 45000 },
+          { id: 'm6', name: 'Alinafe Mwale', initials: 'AM', buddy: 'Yamikani C.', status: 'partial', amount: 22500 },
+          { id: 'm7', name: 'Pemphero Tembo', initials: 'PT', buddy: 'Limbani Z.', status: 'pending', amount: 45000 },
+          { id: 'm8', name: 'Limbani Zimba', initials: 'LZ', buddy: 'Pemphero T.', status: 'paid', amount: 45000 }
+        ],
+        buddy: { name: 'Mphatso G.', status: '24h Overdue', overdue: true },
+        sampleSms: 'Airtel Money: MWK 45,000 sent to Lilongwe Market Chilimba. Trans ID: AM442019.'
+      },
+      ZW: {
+        code: 'ZW', flag: '🇿🇼', name: 'Zimbabwe', term: 'Mukando', dial: '+263',
+        groupName: 'Harare Sisters Mukando', currencyCode: 'USD', sym: '$',
+        contribution: 100, totalMembers: 8, cycleTarget: 800,
+        rails: ['EcoCash', 'InnBucks', 'Zipit', 'Physical USD Cash'],
+        externalAccount: 'Funds held externally in Group EcoCash USD & Cash Box — CircleCheck holds zero funds.',
+        userPhoneMasked: '+263 ••• ••• 552', userPhoneFull: '+263 772 881 552', userName: 'Rudo Moyo',
+        recipient: 'Nyasha C.', recipientInitials: 'NC',
+        members: [
+          { id: 'm1', name: 'Rudo Moyo (You)', initials: 'RM', buddy: 'Tinashe G.', status: 'paid', amount: 100 },
+          { id: 'm2', name: 'Nyasha Chikwava', initials: 'NC', buddy: 'Farai M.', status: 'paid', amount: 100 },
+          { id: 'm3', name: 'Tinashe Gumbo', initials: 'TG', buddy: 'Rudo M.', status: 'due', amount: 0 },
+          { id: 'm4', name: 'Farai Mutasa', initials: 'FM', buddy: 'Nyasha C.', status: 'paid', amount: 100 },
+          { id: 'm5', name: 'Tariro Ncube', initials: 'TN', buddy: 'Kudzi S.', status: 'pending', amount: 100 },
+          { id: 'm6', name: 'Kudzi Sibanda', initials: 'KS', buddy: 'Tariro N.', status: 'partial', amount: 50 },
+          { id: 'm7', name: 'Vimbai Ndlovu', initials: 'VN', buddy: 'Chipo D.', status: 'pending', amount: 100 },
+          { id: 'm8', name: 'Chipo Dube', initials: 'CD', buddy: 'Vimbai N.', status: 'paid', amount: 100 }
+        ],
+        buddy: { name: 'Tinashe G.', status: '24h Overdue', overdue: true },
+        sampleSms: 'EcoCash: You have paid USD 100.00 to Harare Sisters Mukando. Approval Code: EC882014.'
+      }
+    };
+
+    // App State
+    const state = {
+      countryCode: 'ZM',
+      activeTab: 'home',
+      offlineMode: false,
+      offlineQueue: 0,
+      ledgerFilter: 'all',
+      showFullPhone: false,
+      constitutionOpen: true,
+      members: [],
+      ledger: [],
+      pendingQueue: [],
+      lastUndo: null,
+      undoTimer: null
+    };
+
+    function getCountry() { return COUNTRIES[state.countryCode]; }
+
+    function formatMoney(amount) {
+      const c = getCountry();
+      const formatted = Number(amount).toLocaleString('en-US', {
+        minimumFractionDigits: c.sym === 'MWK' ? 0 : 0,
+        maximumFractionDigits: 2
+      });
+      return `${c.sym} ${formatted}`;
+    }
+
+    // Initialize state for selected country
+    function loadCountry(code) {
+      state.countryCode = code;
+      const c = COUNTRIES[code];
+      state.members = c.members.map(m => ({ ...m }));
+      state.ledger = [
+        {
+          id: 'tx1', memberId: 'm1', name: c.members[0].name.replace(' (You)', ''), date: '21 Dec 2026 • 09:14',
+          rail: c.rails[0], amount: c.contribution, status: 'verified', ref: 'TXN982104', type: 'payment'
+        },
+        {
+          id: 'tx2', memberId: 'm5', name: c.members[4].name, date: '21 Dec 2026 • 11:42',
+          rail: c.rails[1] || c.rails[0], amount: c.contribution, status: 'pending', ref: 'TXN774129', type: 'payment', anomaly: 'Duplicate Ref Check: Verify TXN774129 matches external statement before approving.'
+        },
+        {
+          id: 'tx3', memberId: 'm7', name: c.members[6].name, date: '20 Dec 2026 • 17:05',
+          rail: c.rails[0], amount: c.contribution, status: 'pending', ref: 'TXN661908', type: 'payment'
+        },
+        {
+          id: 'tx4', memberId: 'm2', name: c.members[1].name, date: '19 Dec 2026 • 14:22',
+          rail: c.rails[0], amount: c.contribution, status: 'verified', ref: 'TXN550281', type: 'payment'
+        },
+        {
+          id: 'tx5', memberId: 'm4', name: c.members[3].name, date: '18 Dec 2026 • 08:30',
+          rail: c.rails[c.rails.length - 1], amount: c.contribution, status: 'verified', ref: 'CSH-00412', type: 'payment'
+        },
+        {
+          id: 'tx6', memberId: 'm4', name: `Cycle 3 Payout • ${c.members[3].name}`, date: '28 Nov 2026 • 16:00',
+          rail: c.rails[0], amount: c.cycleTarget, status: 'payout', ref: 'PAY-CYC3', type: 'payout'
+        }
+      ];
+      state.pendingQueue = state.ledger.filter(t => t.status === 'pending').map(t => ({ ...t }));
+
+      // Update header
+      document.getElementById('header-flag').textContent = c.flag;
+      document.getElementById('header-group-name').textContent = c.groupName;
+      // Update log sheet fields
+      document.getElementById('log-currency-sym').textContent = c.sym;
+      document.getElementById('log-amount').value = c.contribution;
+      document.getElementById('log-date').value = new Date().toISOString().split('T')[0];
+      const railSelect = document.getElementById('log-rail');
+      railSelect.innerHTML = c.rails.map(r => `<option value="${r}">${r}</option>`).join('');
+      // Swap partner options
+      const swapSelect = document.getElementById('swap-partner');
+      swapSelect.innerHTML = state.members.slice(1, 5).map((m, i) => `<option value="${m.name}">${m.name} (Cycle ${i + 6})</option>`).join('');
+
+      renderAllTabs();
+      renderCountrySheet();
+    }
+
+    function renderCountrySheet() {
+      const container = document.getElementById('country-list');
+      container.innerHTML = Object.values(COUNTRIES).map(c => {
+        const active = c.code === state.countryCode;
+        return `
+          <button onclick="loadCountry('${c.code}'); closeSheet('group-sheet'); showToast('Switched to ${c.groupName} (${c.currencyCode})');" class="w-full tap-target p-3.5 rounded-2xl border flex items-center justify-between text-left transition ${active ? 'bg-emerald-50 border-emerald-600' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+            <div class="flex items-center gap-3">
+              <span class="text-2xl">${c.flag}</span>
+              <div>
+                <div class="text-sm font-bold text-slate-900">${c.groupName}</div>
+                <div class="text-xs text-slate-500">${c.name} • ${c.term} • <span class="font-semibold">${c.currencyCode} (${c.sym})</span></div>
+              </div>
+            </div>
+            ${active ? '<span class="text-emerald-brand font-bold text-sm">✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderAllTabs() {
+      renderHome();
+      renderLedger();
+      renderCircle();
+      renderPassport();
+      renderSwipeStack();
+    }
+
+    // Status pill helper
+    function statusBadge(status) {
+      const map = {
+        paid: ['pill-paid', 'Paid ✅'],
+        verified: ['pill-paid', 'Verified ✅'],
+        pending: ['pill-pending', 'Pending ⏳'],
+        partial: ['pill-partial', 'Partial 🌗'],
+        due: ['pill-due', 'Due 🔔'],
+        grace: ['pill-grace', 'Grace 🤝'],
+        payout: ['pill-paid', 'Payout 🏆']
+      };
+      const [cls, label] = map[status] || map.due;
+      return `<span class="text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${cls}">${label}</span>`;
+    }
+
+    // Compute live funding stats
+    function getFundingStats() {
+      const c = getCountry();
+      const paidTotal = state.members.reduce((sum, m) => sum + (m.status === 'paid' || m.status === 'partial' ? m.amount : 0), 0);
+      const paidCount = state.members.filter(m => m.status === 'paid').length;
+      const pct = Math.min(100, Math.round((paidTotal / c.cycleTarget) * 100));
+      return { paidTotal, target: c.cycleTarget, paidCount, totalMembers: c.totalMembers, pct };
+    }
+
+    // ================= TAB 1: HOME =================
+    function renderHome() {
+      const c = getCountry();
+      const stats = getFundingStats();
+      const pendingCount = state.pendingQueue.length;
+      const circumference = 2 * Math.PI * 36;
+      const offset = circumference - (stats.pct / 100) * circumference;
+
+      document.getElementById('tab-home').innerHTML = `
+        <!-- Hero Card: Live Group Thermometer -->
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cycle 4 • Dec 2026</p>
+              <h1 class="text-lg font-extrabold text-slate-900">${c.term} Pot</h1>
+            </div>
+            <span class="pill-paid text-[11px] font-bold px-2.5 py-1 rounded-full">Active</span>
+          </div>
+
+          <div class="flex items-center gap-4">
+            <div class="relative w-24 h-24 flex-shrink-0">
+              <svg class="w-full h-full -rotate-90" viewBox="0 0 88 88">
+                <circle cx="44" cy="44" r="36" fill="none" stroke="#E2E8F0" stroke-width="9"></circle>
+                <circle cx="44" cy="44" r="36" fill="none" stroke="#047857" stroke-width="9" stroke-linecap="round"
+                  stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" class="ring-progress"></circle>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span class="tnum text-xl font-extrabold text-slate-900 leading-none">${stats.pct}%</span>
+                <span class="text-[10px] font-semibold text-slate-500">Funded</span>
+              </div>
+            </div>
+            <div class="flex-1 space-y-1">
+              <div class="tnum text-xl font-extrabold text-slate-900">${formatMoney(stats.paidTotal)}</div>
+              <p class="tnum text-xs text-slate-500">of <strong>${formatMoney(stats.target)}</strong> logged</p>
+              <div class="pt-1 text-xs font-semibold text-emerald-dark tnum">${stats.paidCount} of ${stats.totalMembers} members verified</div>
+            </div>
+          </div>
+
+          <!-- Next Payout Highlight Box -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-emerald-brand text-white font-bold text-sm flex items-center justify-center flex-shrink-0">${c.recipientInitials}</div>
+            <div class="flex-1 min-w-0">
+              <p class="text-[11px] font-semibold text-slate-500">Next Payout Recipient</p>
+              <p class="text-sm font-bold text-slate-900 truncate">${c.recipient} <span class="font-medium text-slate-500">• Due in 4 days</span></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Primary CTA -->
+        <button onclick="openSheet('log-payment-sheet')" class="w-full tap-target rounded-2xl bg-emerald-brand hover:bg-emerald-dark active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-emerald-900/10 flex items-center justify-center gap-2 transition py-3.5">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          <span>Log My Payment</span>
+        </button>
+
+        <!-- Treasurer Alert Banner -->
+        ${pendingCount > 0 ? `
+          <button onclick="openSheet('treasurer-sheet')" class="w-full tap-target rounded-2xl bg-amber-50 hover:bg-amber-100/80 border border-amber-300 px-4 py-3 flex items-center justify-between text-left transition">
+            <div class="flex items-center gap-3">
+              <span class="w-9 h-9 rounded-full bg-amber-dark text-white font-bold text-sm flex items-center justify-center tnum flex-shrink-0">${pendingCount}</span>
+              <div>
+                <div class="text-xs font-extrabold text-amber-ink">${pendingCount} Receipt${pendingCount > 1 ? 's' : ''} Waiting for Approval</div>
+                <div class="text-[11px] text-amber-800">Tap to open Treasurer Swipe Review</div>
+              </div>
+            </div>
+            <span class="text-amber-dark font-extrabold text-base">→</span>
+          </button>
+        ` : `
+          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-emerald-900">
+            <span>✅</span><span>All submitted receipts have been reviewed!</span>
+          </div>
+        `}
+
+        <!-- Member Roster List -->
+        <section class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900">Member Roster</h2>
+            <span class="tnum text-[11px] font-semibold text-slate-500">${c.totalMembers} Members • ${formatMoney(c.contribution)}/cycle</span>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${state.members.map(m => `
+              <div class="px-4 py-3 flex items-center justify-between gap-2 min-h-[56px]">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center flex-shrink-0">${m.initials}</div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold text-slate-900 truncate">${m.name}</div>
+                    <div class="text-[11px] text-slate-500 truncate">Buddy: ${m.buddy}${m.status === 'partial' ? ` • <span class="tnum font-semibold text-blue-700">${formatMoney(m.amount)} logged</span>` : ''}</div>
+                  </div>
+                </div>
+                ${statusBadge(m.status)}
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    // ================= TAB 2: LEDGER =================
+    function renderLedger() {
+      const c = getCountry();
+      const verifiedCount = state.ledger.filter(t => t.status === 'verified').length;
+      const pendingCount = state.ledger.filter(t => t.status === 'pending').length;
+      const payoutCount = state.ledger.filter(t => t.type === 'payout').length;
+      const totalLogged = state.ledger.filter(t => t.type === 'payment').reduce((s, t) => s + t.amount, 0);
+
+      const filters = [
+        { id: 'all', label: `All (${state.ledger.length})` },
+        { id: 'pending', label: `Pending (${pendingCount})` },
+        { id: 'verified', label: `Verified (${verifiedCount})` },
+        { id: 'payout', label: `Payouts (${payoutCount})` }
+      ];
+
+      const filtered = state.ledger.filter(t => {
+        if (state.ledgerFilter === 'all') return true;
+        if (state.ledgerFilter === 'payout') return t.type === 'payout';
+        return t.status === state.ledgerFilter;
+      });
+
+      document.getElementById('tab-ledger').innerHTML = `
+        <!-- Summary Header -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-500">Total Logged This Cycle</p>
+            <p class="tnum text-lg font-extrabold text-slate-900 mt-1">${formatMoney(totalLogged)}</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-500">Verified Receipts</p>
+            <p class="tnum text-lg font-extrabold text-emerald-brand mt-1">${verifiedCount} / ${state.ledger.filter(t => t.type === 'payment').length}</p>
+          </div>
+        </div>
+
+        <!-- Horizontal Filter Chips -->
+        <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          ${filters.map(f => `
+            <button onclick="state.ledgerFilter='${f.id}'; renderLedger();" class="min-h-[40px] px-4 rounded-full text-xs font-bold whitespace-nowrap border transition ${state.ledgerFilter === f.id ? 'bg-emerald-brand border-emerald-brand text-white' : 'bg-white border-slate-200 text-slate-700'}">
+              ${f.label}
+            </button>
+          `).join('')}
+        </div>
+
+        <!-- Activity Feed Cards -->
+        <div class="space-y-2.5">
+          ${filtered.map(tx => `
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-sm font-bold text-slate-900 truncate">${tx.name}</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">${tx.date}</div>
+                </div>
+                <div class="text-right flex-shrink-0">
+                  <div class="tnum text-sm font-extrabold text-slate-900">${formatMoney(tx.amount)}</div>
+                  <div class="mt-1">${statusBadge(tx.status)}</div>
+                </div>
+              </div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+                <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">${tx.rail}</span>
+                <button onclick="openReceiptPreview('${tx.id}')" class="text-xs font-bold text-emerald-brand hover:underline flex items-center gap-1 min-h-[36px]">
+                  <span>View Receipt 📎</span>
+                </button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <!-- Footer Export Action -->
+        <button onclick="sharePdfStatement()" class="w-full tap-target rounded-2xl bg-white border border-slate-300 text-slate-800 font-bold text-sm hover:bg-slate-50 active:scale-[0.99] flex items-center justify-center gap-2 transition">
+          <svg class="w-4 h-4 text-emerald-brand" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+          <span>Share PDF Statement to WhatsApp</span>
+        </button>
+      `;
+    }
+
+    // ================= TAB 3: CIRCLE =================
+    function renderCircle() {
+      const c = getCountry();
+      const timeline = [
+        { cycle: 'Cycle 1 • Sep 2026', member: c.members[7].name, status: 'Completed', done: true },
+        { cycle: 'Cycle 2 • Oct 2026', member: c.members[3].name, status: 'Completed', done: true },
+        { cycle: 'Cycle 3 • Nov 2026', member: c.members[5].name, status: 'Completed', done: true },
+        { cycle: 'Cycle 4 • Dec 2026', member: c.members[1].name, status: 'Current / Active', current: true },
+        { cycle: 'Cycle 5 • Jan 2027', member: c.members[0].name, status: 'Upcoming', upcoming: true }
+      ];
+
+      document.getElementById('tab-circle').innerHTML = `
+        <!-- Accountability Buddy Card -->
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">My Accountability Buddy</h2>
+            <span class="pill-due text-[11px] font-bold px-2.5 py-0.5 rounded-full">24h Overdue</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-ink font-extrabold text-sm flex items-center justify-center flex-shrink-0">
+              ${c.buddy.name.split(' ').map(w => w[0]).join('')}
+            </div>
+            <div>
+              <div class="text-base font-bold text-slate-900">${c.buddy.name}</div>
+              <p class="text-xs text-slate-500">Private check-in keeps the group supportive — no public shaming.</p>
+            </div>
+          </div>
+          <button onclick="showToast('Opening WhatsApp check-in with ${c.buddy.name}…')" class="w-full tap-target rounded-xl bg-emerald-brand hover:bg-emerald-dark text-white font-bold text-sm flex items-center justify-center gap-2 transition">
+            <span>Message ${c.buddy.name.split(' ')[0]} on WhatsApp</span>
+          </button>
+        </section>
+
+        <!-- Safety Net Action Grid -->
+        <div class="grid grid-cols-2 gap-3">
+          <button onclick="openSheet('grace-sheet')" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm text-left hover:border-emerald-500 active:scale-[0.98] transition space-y-2 min-h-[104px]">
+            <span class="text-2xl">🤝</span>
+            <div class="text-sm font-bold text-slate-900 leading-tight">Request Grace Period</div>
+            <p class="text-[11px] text-slate-500">Ask for a 48h extension</p>
+          </button>
+          <button onclick="openSheet('swap-sheet')" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm text-left hover:border-emerald-500 active:scale-[0.98] transition space-y-2 min-h-[104px]">
+            <span class="text-2xl">🔄</span>
+            <div class="text-sm font-bold text-slate-900 leading-tight">Propose Cycle Swap</div>
+            <p class="text-[11px] text-slate-500">Trade payout turn</p>
+          </button>
+        </div>
+
+        <!-- Payout Rotation Timeline -->
+        <section class="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
+          <h2 class="text-sm font-bold text-slate-900 mb-4">Payout Rotation Timeline</h2>
+          <div class="space-y-0">
+            ${timeline.map((t, i) => `
+              <div class="flex gap-3.5">
+                <div class="flex flex-col items-center">
+                  <div class="w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 ${t.done ? 'bg-emerald-brand' : t.current ? 'bg-amber-accent ring-4 ring-amber-100' : 'bg-slate-200'}">
+                    ${t.done ? '<span class="text-[9px] text-white font-bold">✓</span>' : ''}
+                  </div>
+                  ${i < timeline.length - 1 ? `<div class="w-0.5 flex-1 min-h-[36px] ${t.done ? 'bg-emerald-300' : 'bg-slate-200'}"></div>` : ''}
+                </div>
+                <div class="pb-4 -mt-0.5 flex-1 flex items-start justify-between gap-2">
+                  <div>
+                    <div class="text-sm font-bold ${t.current ? 'text-amber-ink' : 'text-slate-900'}">${t.member}</div>
+                    <div class="text-xs text-slate-500">${t.cycle}</div>
+                  </div>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${t.done ? 'pill-paid' : t.current ? 'pill-pending' : 'bg-slate-100 text-slate-600'}">${t.status}</span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    // ================= TAB 4: PASSPORT =================
+    function renderPassport() {
+      const c = getCountry();
+      document.getElementById('tab-passport').innerHTML = `
+        <!-- Portable Group Trust Passport -->
+        <section class="passport-card rounded-3xl p-5 text-white shadow-lg space-y-5">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-200">CircleCheck Trust Passport</p>
+              <h2 class="text-xl font-extrabold mt-0.5">${c.userName}</h2>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur text-[11px] font-bold">${c.flag} ${c.code}</span>
+          </div>
+
+          <div class="flex items-center justify-between bg-black/15 rounded-2xl px-3.5 py-2.5">
+            <div>
+              <p class="text-[10px] text-emerald-200 uppercase font-semibold">Verified Phone</p>
+              <p class="tnum text-sm font-bold tracking-wide">${state.showFullPhone ? c.userPhoneFull : c.userPhoneMasked}</p>
+            </div>
+            <button onclick="state.showFullPhone=!state.showFullPhone; renderPassport();" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold transition min-h-[36px]">
+              ${state.showFullPhone ? 'Hide' : 'Show'}
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div class="bg-white/10 rounded-2xl p-3">
+              <div class="tnum text-2xl font-extrabold">98%</div>
+              <div class="text-[11px] text-emerald-100 font-medium">On-Time Reliability</div>
+            </div>
+            <div class="bg-white/10 rounded-2xl p-3">
+              <div class="tnum text-2xl font-extrabold">4</div>
+              <div class="text-[11px] text-emerald-100 font-medium">Completed Cycles</div>
+            </div>
+          </div>
+        </section>
+
+        <button onclick="showToast('Trust Passport PNG card ready to share on WhatsApp!')" class="w-full tap-target rounded-2xl bg-emerald-brand hover:bg-emerald-dark text-white font-bold text-sm shadow-sm transition">
+          Share Trust Passport Badge
+        </button>
+
+        <!-- Digital Group Constitution Accordion -->
+        <section class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          <button onclick="state.constitutionOpen=!state.constitutionOpen; renderPassport();" class="w-full tap-target px-5 py-4 flex items-center justify-between text-left">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Digital Group Constitution</h3>
+              <p class="text-[11px] text-slate-500">Agreed rules acknowledged by all members</p>
+            </div>
+            <svg class="w-5 h-5 text-slate-400 transition-transform ${state.constitutionOpen ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          ${state.constitutionOpen ? `
+            <div class="px-5 pb-5 space-y-3 text-xs border-t border-slate-100 pt-3">
+              <div class="flex justify-between"><span class="text-slate-500">Contribution Amount</span><strong class="tnum text-slate-900">${formatMoney(c.contribution)} / cycle</strong></div>
+              <div class="flex justify-between"><span class="text-slate-500">Due Date</span><strong class="text-slate-900">25th of every month</strong></div>
+              <div class="flex justify-between"><span class="text-slate-500">Grace Window</span><strong class="text-slate-900">48 hours (private buddy nudge)</strong></div>
+              <div class="flex justify-between"><span class="text-slate-500">Late Penalty Rule</span><strong class="text-slate-900">Waived with approved grace</strong></div>
+              <div class="pt-2 border-t border-slate-100 text-[11px] text-slate-600 bg-slate-50 p-3 rounded-xl">
+                <strong class="text-slate-800 block mb-0.5">External Holding Details (Non-Custodial)</strong>
+                ${c.externalAccount}
+              </div>
+            </div>
+          ` : ''}
+        </section>
+
+        <button onclick="openSheet('otp-sheet')" class="w-full tap-target rounded-2xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition">
+          Demo: Preview Phone OTP Login
+        </button>
+      `;
+    }
+
+    // ================= SWIPE-TO-APPROVE CARD STACK =================
+    function renderSwipeStack() {
+      const container = document.getElementById('swipe-stack-container');
+      if (state.pendingQueue.length === 0) {
+        container.innerHTML = `
+          <div class="py-12 text-center space-y-3">
+            <div class="text-4xl">🎉</div>
+            <h3 class="text-base font-bold text-slate-900">Queue All Clear!</h3>
+            <p class="text-xs text-slate-500">Every submitted receipt has been reviewed and verified.</p>
+            <button onclick="closeSheet('treasurer-sheet')" class="mt-2 px-6 tap-target rounded-xl bg-emerald-brand text-white text-sm font-bold">Done</button>
+          </div>
+        `;
+        return;
+      }
+
+      const item = state.pendingQueue[0];
+      container.innerHTML = `
+        <div class="space-y-4">
+          <div class="text-center text-[11px] font-semibold text-slate-500 tnum">${state.pendingQueue.length} pending receipt${state.pendingQueue.length > 1 ? 's' : ''} remaining</div>
+          <div id="active-swipe-card" class="swipe-card bg-white rounded-3xl border border-slate-200 shadow-md overflow-hidden">
+            <!-- Simulated Receipt Preview -->
+            <div class="bg-slate-900 text-white p-4 space-y-1.5">
+              <div class="flex items-center justify-between text-[10px] text-slate-300 uppercase font-bold tracking-wider">
+                <span>${item.rail} Receipt</span>
+                <span class="tnum">${item.ref}</span>
+              </div>
+              <div class="tnum text-2xl font-extrabold text-emerald-300">${formatMoney(item.amount)}</div>
+              <div class="text-xs text-slate-300">${item.name} • ${item.date}</div>
+            </div>
+
+            ${item.anomaly ? `
+              <div class="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex items-start gap-2 text-xs text-amber-ink">
+                <span class="flex-shrink-0">⚠️</span>
+                <span class="font-semibold">${item.anomaly}</span>
+              </div>
+            ` : ''}
+
+            <div class="p-4 text-xs text-slate-600 flex items-center justify-between">
+              <span>Status: <strong>Pending Verification</strong></span>
+              <span class="text-[11px] font-semibold text-slate-400">Drag ← / →</span>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <button onclick="processSwipeDecision('flag')" class="tap-target rounded-xl border-2 border-red-200 text-red-700 bg-red-50 hover:bg-red-100 font-bold text-xs transition">Flag / Ask Question</button>
+            <button onclick="processSwipeDecision('approve')" class="tap-target rounded-xl bg-emerald-brand hover:bg-emerald-dark text-white font-bold text-xs transition">Approve & Update Pot ✅</button>
+          </div>
+        </div>
+      `;
+
+      attachSwipeGestures();
+    }
+
+    function attachSwipeGestures() {
+      const card = document.getElementById('active-swipe-card');
+      if (!card) return;
+      let startX = 0;
+      let currentX = 0;
+      let dragging = false;
+
+      const onStart = (x) => { startX = x; dragging = true; card.classList.add('dragging'); };
+      const onMove = (x) => {
+        if (!dragging) return;
+        currentX = x - startX;
+        const rotate = currentX * 0.04;
+        card.style.transform = `translateX(${currentX}px) rotate(${rotate}deg)`;
+        card.style.opacity = Math.max(0.45, 1 - Math.abs(currentX) / 360);
+      };
+      const onEnd = () => {
+        if (!dragging) return;
+        dragging = false;
+        card.classList.remove('dragging');
+        if (currentX > 90) {
+          card.style.transform = 'translateX(420px) rotate(12deg)';
+          card.style.opacity = '0';
+          setTimeout(() => processSwipeDecision('approve'), 160);
+        } else if (currentX < -90) {
+          card.style.transform = 'translateX(-420px) rotate(-12deg)';
+          card.style.opacity = '0';
+          setTimeout(() => processSwipeDecision('flag'), 160);
+        } else {
+          card.style.transform = 'translateX(0) rotate(0)';
+          card.style.opacity = '1';
+        }
+        currentX = 0;
+      };
+
+      card.addEventListener('touchstart', e => onStart(e.touches[0].clientX), { passive: true });
+      card.addEventListener('touchmove', e => onMove(e.touches[0].clientX), { passive: true });
+      card.addEventListener('touchend', onEnd);
+      card.addEventListener('mousedown', e => onStart(e.clientX));
+      window.addEventListener('mousemove', e => onMove(e.clientX));
+      window.addEventListener('mouseup', onEnd);
+    }
+
+    function processSwipeDecision(action) {
+      if (state.pendingQueue.length === 0) return;
+      const item = state.pendingQueue.shift();
+      const tx = state.ledger.find(t => t.id === item.id);
+      const member = state.members.find(m => m.id === item.memberId);
+
+      // Save undo snapshot
+      const prevTxStatus = tx ? tx.status : null;
+      const prevMemberStatus = member ? member.status : null;
+      const prevMemberAmount = member ? member.amount : null;
+
+      if (action === 'approve') {
+        if (tx) tx.status = 'verified';
+        if (member) {
+          member.status = 'paid';
+          member.amount = getCountry().contribution;
+        }
+        showUndoToast(`Approved ${item.name} (${formatMoney(item.amount)})`, () => {
+          state.pendingQueue.unshift(item);
+          if (tx) tx.status = prevTxStatus;
+          if (member) { member.status = prevMemberStatus; member.amount = prevMemberAmount; }
+          renderAllTabs();
+          showToast('Approval undone');
+        });
+      } else {
+        if (tx) tx.status = 'due';
+        showToast(`Flagged ${item.name} for follow-up`);
+      }
+
+      renderAllTabs();
+    }
+
+    // ================= LOG PAYMENT / AI OCR SIMULATION =================
+    function simulateImageUpload() {
+      const box = document.getElementById('ocr-status-box');
+      const spinner = document.getElementById('ocr-spinner');
+      const text = document.getElementById('ocr-status-text');
+      box.classList.remove('hidden');
+      spinner.classList.remove('hidden');
+      text.textContent = 'Compressing receipt (~64KB JPEG) & scanning with AI OCR…';
+      setTimeout(() => {
+        spinner.classList.add('hidden');
+        text.textContent = '✓ Compressed to 64KB JPEG — Amount, Date & Ref extracted!';
+        const c = getCountry();
+        document.getElementById('log-amount').value = c.contribution;
+        document.getElementById('log-ref').value = 'TXN' + Math.floor(100000 + Math.random() * 899999);
+        document.getElementById('ocr-filled-badge').classList.remove('hidden');
+      }, 850);
+    }
+
+    function toggleSmsArea() {
+      document.getElementById('sms-paste-box').classList.toggle('hidden');
+    }
+
+    function insertSampleSms() {
+      document.getElementById('sms-textarea').value = getCountry().sampleSms;
+    }
+
+    function parsePastedSms() {
+      const c = getCountry();
+      document.getElementById('log-amount').value = c.contribution;
+      document.getElementById('log-ref').value = 'SMS' + Math.floor(100000 + Math.random() * 899999);
+      document.getElementById('ocr-filled-badge').classList.remove('hidden');
+      document.getElementById('ocr-status-box').classList.remove('hidden');
+      document.getElementById('ocr-spinner').classList.add('hidden');
+      document.getElementById('ocr-status-text').textContent = '✓ Auto-filled payment details from pasted SMS!';
+    }
+
+    function submitPaymentReceipt() {
+      const c = getCountry();
+      const amount = Number(document.getElementById('log-amount').value) || c.contribution;
+      const rail = document.getElementById('log-rail').value;
+      const ref = document.getElementById('log-ref').value.trim() || 'TXN' + Math.floor(100000 + Math.random() * 899999);
+
+      const newTx = {
+        id: 'tx_' + Date.now(),
+        memberId: 'm1',
+        name: c.userName,
+        date: 'Just now',
+        rail,
+        amount,
+        status: 'pending',
+        ref,
+        type: 'payment'
+      };
+
+      state.ledger.unshift(newTx);
+      state.pendingQueue.unshift({ ...newTx });
+      state.members[0].status = 'pending';
+      state.members[0].amount = amount;
+
+      if (state.offlineMode) {
+        state.offlineQueue++;
+        updateOfflineUi();
+        showToast('Queued offline — will sync automatically');
+      } else {
+        showToast('Receipt submitted for Treasurer verification!');
+      }
+
+      closeSheet('log-payment-sheet');
+      document.getElementById('ocr-filled-badge').classList.add('hidden');
+      document.getElementById('ocr-status-box').classList.add('hidden');
+      renderAllTabs();
+    }
+
+    // ================= RECEIPT PREVIEW & OTHER ACTIONS =================
+    function openReceiptPreview(txId) {
+      const tx = state.ledger.find(t => t.id === txId);
+      if (!tx) return;
+      document.getElementById('receipt-preview-body').innerHTML = `
+        <div class="rounded-2xl bg-slate-900 text-white p-5 space-y-2">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Proof of External Payment</div>
+          <div class="tnum text-3xl font-extrabold text-emerald-300">${formatMoney(tx.amount)}</div>
+          <div class="text-sm font-semibold">${tx.name}</div>
+          <div class="pt-2 border-t border-slate-700 text-xs text-slate-300 space-y-1">
+            <div class="flex justify-between"><span>Payment Rail</span><strong>${tx.rail}</strong></div>
+            <div class="flex justify-between"><span>Reference ID</span><strong class="tnum">${tx.ref}</strong></div>
+            <div class="flex justify-between"><span>Logged</span><strong>${tx.date}</strong></div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-500">Verification Status</span>
+          ${statusBadge(tx.status)}
+        </div>
+        <button onclick="closeSheet('receipt-sheet')" class="w-full tap-target rounded-xl bg-slate-100 text-slate-800 font-bold text-sm">Close Preview</button>
+      `;
+      openSheet('receipt-sheet');
+    }
+
+    function sharePdfStatement() {
+      const c = getCountry();
+      showToast(`PDF Statement for ${c.groupName} ready for WhatsApp!`);
+    }
+
+    function submitGraceRequest() {
+      const hrs = document.getElementById('grace-hours').value;
+      closeSheet('grace-sheet');
+      showToast(`Grace request (${hrs}) sent privately to Treasurer`);
+    }
+
+    function submitSwapRequest() {
+      const partner = document.getElementById('swap-partner').value;
+      closeSheet('swap-sheet');
+      showToast(`Swap poll sent to ${partner}`);
+    }
+
+    // ================= OFFLINE MODE TOGGLE =================
+    function toggleOfflineMode() {
+      state.offlineMode = !state.offlineMode;
+      updateOfflineUi();
+      showToast(state.offlineMode ? 'Offline Mode enabled (queued entries preview)' : 'Back online — queue synced!');
+      if (!state.offlineMode) state.offlineQueue = 0;
+      updateOfflineUi();
+    }
+
+    function updateOfflineUi() {
+      const btn = document.getElementById('offline-toggle-btn');
+      const dot = document.getElementById('offline-dot');
+      const lbl = document.getElementById('offline-label');
+      const banner = document.getElementById('offline-banner');
+      const qCount = document.getElementById('offline-queue-count');
+
+      if (state.offlineMode) {
+        btn.className = 'min-h-[40px] px-2.5 rounded-full border text-[11px] font-semibold flex items-center gap-1.5 transition bg-amber-50 border-amber-300 text-amber-900';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-600';
+        lbl.textContent = 'Offline';
+        banner.classList.remove('hidden');
+        qCount.textContent = `${state.offlineQueue} queued`;
+      } else {
+        btn.className = 'min-h-[40px] px-2.5 rounded-full border text-[11px] font-semibold flex items-center gap-1.5 transition bg-emerald-50 border-emerald-200 text-emerald-800';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-600';
+        lbl.textContent = 'Online';
+        banner.classList.add('hidden');
+      }
+    }
+
+    // ================= OTP SCREEN LOGIC =================
+    function updateOtpDialCode() {
+      document.getElementById('otp-dial-code').textContent = document.getElementById('otp-country-select').value;
+    }
+    function goToOtpStep2() {
+      const dial = document.getElementById('otp-dial-code').textContent;
+      const phone = document.getElementById('otp-phone-input').value;
+      document.getElementById('otp-sent-phone').textContent = `${dial} ${phone}`;
+      document.getElementById('otp-step-1').classList.add('hidden');
+      document.getElementById('otp-step-2').classList.remove('hidden');
+      const first = document.querySelector('.otp-digit');
+      if (first) first.focus();
+    }
+    function resetOtpStep() {
+      document.getElementById('otp-step-1').classList.remove('hidden');
+      document.getElementById('otp-step-2').classList.add('hidden');
+    }
+    function verifyOtpDemo() {
+      closeSheet('otp-sheet');
+      resetOtpStep();
+      switchTab('home');
+      showToast('Phone verified — Welcome back!');
+    }
+    // Auto-focus next OTP box
+    document.querySelectorAll('.otp-digit').forEach((input, idx, arr) => {
+      input.addEventListener('input', () => {
+        if (input.value && idx < arr.length - 1) arr[idx + 1].focus();
+      });
+    });
+
+    // ================= NAVIGATION & SHEETS =================
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tabId;
+        btn.classList.toggle('text-emerald-brand', isActive);
+        btn.classList.toggle('font-bold', isActive);
+        btn.classList.toggle('text-slate-500', !isActive);
+        btn.classList.toggle('font-medium', !isActive);
+      });
+      document.getElementById('main-content').scrollTop = 0;
+    }
+
+    function openSheet(id) {
+      document.getElementById(id).classList.add('open');
+    }
+    function closeSheet(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+    function handleBackdropClick(event, id) {
+      if (event.target.id === id) closeSheet(id);
+    }
+
+    // ================= TOASTS =================
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast-item bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-lg flex items-center justify-between';
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3000);
+    }
+
+    function showUndoToast(message, onUndo) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast-item bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-lg flex items-center justify-between gap-3';
+      el.innerHTML = `<span>${message}</span><button class="text-emerald-300 font-extrabold uppercase tracking-wide">Undo</button>`;
+      const btn = el.querySelector('button');
+      let undone = false;
+      btn.onclick = () => {
+        if (undone) return;
+        undone = true;
+        onUndo();
+        el.remove();
+      };
+      container.appendChild(el);
+      setTimeout(() => { if (!undone) el.remove(); }, 5000);
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      loadCountry('ZM');
+      switchTab('home');
+    });
+  </script>
+</body>
+</html>
